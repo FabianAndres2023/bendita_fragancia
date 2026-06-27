@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
@@ -20,6 +20,21 @@ const categorias = [
   { label: "Gafas", value: "gafas" },
   { label: "Sexshop", value: "sexshop" },
 ];
+
+function formatearPrecio(valor: string) {
+  const soloNumeros = valor.replace(/\D/g, "");
+  if (!soloNumeros) return "";
+  return Number(soloNumeros).toLocaleString("es-CO");
+}
+
+function limpiarPrecio(valor: string) {
+  return valor.replace(/\D/g, "");
+}
+
+function nombreCategoria(categoria: string | null) {
+  const encontrada = categorias.find((cat) => cat.value === categoria);
+  return encontrada ? encontrada.label : "Sin categoría";
+}
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -98,7 +113,9 @@ export default function DashboardPage() {
 
       setImagenes((prev) => [...prev, ...urls]);
     } catch (error) {
-      setMensaje(error instanceof Error ? error.message : "Error subiendo imagen");
+      setMensaje(
+        error instanceof Error ? error.message : "Error subiendo imagen"
+      );
     }
 
     setCargando(false);
@@ -112,7 +129,7 @@ export default function DashboardPage() {
     const producto = {
       nombre,
       categoria,
-      precio: precio ? Number(precio) : 0,
+      precio: precio ? Number(limpiarPrecio(precio)) : 0,
       estado,
       descripcion,
       imagenes,
@@ -153,7 +170,7 @@ export default function DashboardPage() {
     setEditandoId(producto.id);
     setNombre(producto.nombre || "");
     setCategoria(producto.categoria || "perfumeria");
-    setPrecio(producto.precio ? String(producto.precio) : "");
+    setPrecio(producto.precio ? formatearPrecio(String(producto.precio)) : "");
     setEstado(producto.estado || "Disponible");
     setDescripcion(producto.descripcion || "");
     setImagenes(producto.imagenes || []);
@@ -203,6 +220,13 @@ export default function DashboardPage() {
   const productosFiltrados = productos.filter((p) =>
     p.nombre.toLowerCase().includes(busqueda.toLowerCase())
   );
+
+  const productosPorCategoria = useMemo(() => {
+    return categorias.map((cat) => ({
+      ...cat,
+      productos: productosFiltrados.filter((p) => p.categoria === cat.value),
+    }));
+  }, [productosFiltrados]);
 
   return (
     <main className="min-h-screen bg-[#f4f4f5] text-black">
@@ -263,13 +287,22 @@ export default function DashboardPage() {
             ))}
           </select>
 
-          <input
-            value={precio}
-            onChange={(e) => setPrecio(e.target.value)}
-            type="number"
-            placeholder="Precio"
-            className="mt-4 w-full rounded-2xl border border-zinc-200 bg-[#f8f8f8] px-5 py-4 outline-none focus:border-[#C9A227]"
-          />
+          <div className="mt-4">
+            <input
+              value={precio}
+              onChange={(e) => setPrecio(formatearPrecio(e.target.value))}
+              inputMode="numeric"
+              placeholder="Precio"
+              className="w-full rounded-2xl border border-zinc-200 bg-[#f8f8f8] px-5 py-4 outline-none focus:border-[#C9A227]"
+            />
+
+            <p className="mt-2 text-sm font-semibold text-zinc-500">
+              Vista previa:{" "}
+              <span className="font-black text-black">
+                ${precio || "0"}
+              </span>
+            </p>
+          </div>
 
           <select
             value={estado}
@@ -372,9 +405,10 @@ export default function DashboardPage() {
           <div className="rounded-[2rem] bg-white p-6 shadow-sm">
             <div className="mb-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div>
-                <h2 className="text-2xl font-black">Productos</h2>
+                <h2 className="text-2xl font-black">Productos por categoría</h2>
                 <p className="text-sm text-zinc-500">
-                  Crear, editar y eliminar productos.
+                  Los productos creados aparecen separados automáticamente según
+                  la categoría seleccionada.
                 </p>
               </div>
 
@@ -386,75 +420,91 @@ export default function DashboardPage() {
               />
             </div>
 
-            <div className="space-y-4">
-              {productosFiltrados.map((producto) => (
-                <article
-                  key={producto.id}
-                  className="grid gap-4 rounded-3xl border border-zinc-200 p-4 transition hover:border-[#C9A227] md:grid-cols-[100px_1fr_auto]"
-                >
-                  <div className="h-28 overflow-hidden rounded-2xl bg-zinc-100">
-                    {producto.imagenes && producto.imagenes.length > 0 ? (
-                      <img
-                        src={producto.imagenes[0]}
-                        alt={producto.nombre}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-4xl">
-                        🛍️
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <p className="text-xs font-black uppercase tracking-[0.25em] text-[#C9A227]">
-                      {producto.categoria}
-                    </p>
-                    <h3 className="mt-1 text-xl font-black">
-                      {producto.nombre}
-                    </h3>
-                    <p className="mt-1 text-sm text-zinc-500">
-                      {producto.descripcion || "Sin descripción"}
-                    </p>
-                    <p className="mt-2 text-lg font-black">
-                      ${Number(producto.precio || 0).toLocaleString("es-CO")}
-                    </p>
-                    <span
-                      className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-black ${
-                        producto.estado === "Agotado"
-                          ? "bg-red-100 text-red-700"
-                          : "bg-green-100 text-green-700"
-                      }`}
-                    >
-                      {producto.estado || "Disponible"}
+            <div className="space-y-8">
+              {productosPorCategoria.map((grupo) => (
+                <div key={grupo.value}>
+                  <div className="mb-4 flex items-center justify-between rounded-2xl bg-black px-5 py-4 text-white">
+                    <h3 className="text-lg font-black">{grupo.label}</h3>
+                    <span className="rounded-full bg-[#C9A227] px-4 py-1 text-sm font-black text-black">
+                      {grupo.productos.length} productos
                     </span>
                   </div>
 
-                  <div className="flex gap-2 md:flex-col md:justify-center">
-                    <button
-                      type="button"
-                      onClick={() => editarProducto(producto)}
-                      className="rounded-full bg-black px-5 py-2 text-sm font-black text-white hover:bg-[#C9A227] hover:text-black"
-                    >
-                      Editar
-                    </button>
+                  <div className="space-y-4">
+                    {grupo.productos.map((producto) => (
+                      <article
+                        key={producto.id}
+                        className="grid gap-4 rounded-3xl border border-zinc-200 p-4 transition hover:border-[#C9A227] md:grid-cols-[100px_1fr_auto]"
+                      >
+                        <div className="h-28 overflow-hidden rounded-2xl bg-zinc-100">
+                          {producto.imagenes && producto.imagenes.length > 0 ? (
+                            <img
+                              src={producto.imagenes[0]}
+                              alt={producto.nombre}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full items-center justify-center text-4xl">
+                              🛍️
+                            </div>
+                          )}
+                        </div>
 
-                    <button
-                      type="button"
-                      onClick={() => eliminarProducto(producto.id)}
-                      className="rounded-full border border-red-200 px-5 py-2 text-sm font-black text-red-600 hover:bg-red-600 hover:text-white"
-                    >
-                      Eliminar
-                    </button>
+                        <div>
+                          <p className="text-xs font-black uppercase tracking-[0.25em] text-[#C9A227]">
+                            {nombreCategoria(producto.categoria)}
+                          </p>
+                          <h3 className="mt-1 text-xl font-black">
+                            {producto.nombre}
+                          </h3>
+                          <p className="mt-1 text-sm text-zinc-500">
+                            {producto.descripcion || "Sin descripción"}
+                          </p>
+                          <p className="mt-2 text-lg font-black">
+                            $
+                            {Number(producto.precio || 0).toLocaleString(
+                              "es-CO"
+                            )}
+                          </p>
+                          <span
+                            className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-black ${
+                              producto.estado === "Agotado"
+                                ? "bg-red-100 text-red-700"
+                                : "bg-green-100 text-green-700"
+                            }`}
+                          >
+                            {producto.estado || "Disponible"}
+                          </span>
+                        </div>
+
+                        <div className="flex gap-2 md:flex-col md:justify-center">
+                          <button
+                            type="button"
+                            onClick={() => editarProducto(producto)}
+                            className="rounded-full bg-black px-5 py-2 text-sm font-black text-white hover:bg-[#C9A227] hover:text-black"
+                          >
+                            Editar
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => eliminarProducto(producto.id)}
+                            className="rounded-full border border-red-200 px-5 py-2 text-sm font-black text-red-600 hover:bg-red-600 hover:text-white"
+                          >
+                            Eliminar
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+
+                    {grupo.productos.length === 0 && (
+                      <div className="rounded-3xl border border-dashed border-zinc-300 p-8 text-center text-zinc-500">
+                        No hay productos en {grupo.label}.
+                      </div>
+                    )}
                   </div>
-                </article>
-              ))}
-
-              {productosFiltrados.length === 0 && (
-                <div className="rounded-3xl border border-dashed border-zinc-300 p-10 text-center text-zinc-500">
-                  No hay productos.
                 </div>
-              )}
+              ))}
             </div>
           </div>
         </section>
