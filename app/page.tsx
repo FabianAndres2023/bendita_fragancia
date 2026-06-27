@@ -9,7 +9,7 @@ const categorias = [
   {
     nombre: "Perfumería",
     url: "/perfumeria",
-    texto: "Fragancias originales.",
+    texto: "Fragancias importadas.",
     icono: "🧴",
   },
   {
